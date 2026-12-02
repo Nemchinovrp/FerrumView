@@ -102,6 +102,61 @@ fn parse_cameras(contents: &str) -> Result<Vec<Camera>> {
         .collect()
 }
 
+fn expand_stream_tokens(contents: &str, env: &str) -> Result<String> {
+    let mut values = std::collections::HashMap::new();
+    for (index, line) in env.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (key, value) = line
+            .split_once('=')
+            .with_context(|| format!(".streams.env, строка {}: ожидается KEY=value", index + 1))?;
+        let value = value.trim();
+        let value = value
+            .strip_prefix('\'')
+            .and_then(|v| v.strip_suffix('\''))
+            .or_else(|| value.strip_prefix('"').and_then(|v| v.strip_suffix('"')))
+            .unwrap_or(value);
+        anyhow::ensure!(
+            !value.is_empty() && !value.chars().any(char::is_whitespace),
+            ".streams.env, строка {}: пустое или некорректное значение",
+            index + 1
+        );
+        anyhow::ensure!(
+            values.insert(key.trim(), value).is_none(),
+            ".streams.env, строка {}: повторяющийся ключ",
+            index + 1
+        );
+    }
+    let mut output = String::new();
+    for (index, line) in contents.lines().enumerate() {
+        if line.trim_start().starts_with('#') {
+            output.push_str(line);
+            output.push('\n');
+            continue;
+        }
+        let mut rest = line;
+        while let Some((before, after)) = rest.split_once("${") {
+            output.push_str(before);
+            let (key, tail) = after
+                .split_once('}')
+                .with_context(|| format!("Строка {}: незакрытая переменная токена", index + 1))?;
+            let value = values.get(key).with_context(|| {
+                format!(
+                    "Строка {}: переменная отсутствует в .streams.env",
+                    index + 1
+                )
+            })?;
+            output.push_str(value);
+            rest = tail;
+        }
+        output.push_str(rest);
+        output.push('\n');
+    }
+    Ok(output)
+}
+
 async fn config(
     State(config): State<Config>,
 ) -> Result<
@@ -112,24 +167,19 @@ async fn config(
     (axum::http::StatusCode, String),
 > {
     let result = async {
-        let contents = match tokio::fs::read_to_string("streams.txt").await {
+        let contents = match tokio::fs::read_to_string("newbwccamers.txt").await {
             Ok(contents) => contents,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                match tokio::fs::read_to_string("stream.txt").await {
-                    Ok(contents) => contents,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-                    Err(error) => {
-                        return Err(
-                            anyhow::Error::new(error).context("Не удалось прочитать stream.txt")
-                        );
-                    }
-                }
-            }
-            Err(error) => {
-                return Err(anyhow::Error::new(error).context("Не удалось прочитать streams.txt"));
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(_) => anyhow::bail!("Не удалось прочитать newbwccamers.txt"),
         };
-        let mut cameras = parse_cameras(&contents)?;
+        let env = if contents.contains("${") {
+            tokio::fs::read_to_string(".streams.env")
+                .await
+                .context("Не удалось прочитать .streams.env")?
+        } else {
+            String::new()
+        };
+        let mut cameras = parse_cameras(&expand_stream_tokens(&contents, &env)?)?;
         match tokio::fs::read_to_string("dsi-cameras.txt").await {
             Ok(contents) => {
                 let accounts = dsi::parse_cameras(&contents)?;
@@ -170,6 +220,28 @@ async fn config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_tokens_expand_without_losing_url_parameters() {
+        let source = "Двор | https://example.com/index.m3u8?token=${CAMERA_TOKEN}&x=1#video=copy";
+        let expanded = expand_stream_tokens(source, "# tokens\nCAMERA_TOKEN='abc=def'\n").unwrap();
+        let cameras = parse_cameras(&expanded).unwrap();
+        assert_eq!(
+            cameras[0].url,
+            "https://example.com/index.m3u8?token=abc=def&x=1#video=copy"
+        );
+        assert!(expand_stream_tokens(source, "").is_err());
+        assert!(expand_stream_tokens(source, "CAMERA_TOKEN=\n").is_err());
+        assert!(expand_stream_tokens(source, "CAMERA_TOKEN=a\nCAMERA_TOKEN=b").is_err());
+        let error = expand_stream_tokens(
+            "Двор | https://example.com/secret?token=${MISSING}",
+            "TOKEN=secret",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(!error.contains("secret"));
+        assert!(expand_stream_tokens("Двор | ${UNCLOSED", "").is_err());
+    }
 
     #[test]
     fn camera_file_preserves_urls_and_ignores_comments() {

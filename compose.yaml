@@ -9,8 +9,8 @@ services:
     stop_grace_period: 20s
     volumes:
       - type: bind
-        source: ./streams.txt
-        target: /app/streams.txt
+        source: ./newbwccamers.txt
+        target: /app/newbwccamers.txt
         read_only: true
         bind:
           create_host_path: false
@@ -23,6 +23,12 @@ services:
       - type: bind
         source: ./.dsi.env
         target: /app/.dsi.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.streams.env
+        target: /app/.streams.env
         read_only: true
         bind:
           create_host_path: false
