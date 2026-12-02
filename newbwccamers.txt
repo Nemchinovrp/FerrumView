@@ -1,0 +1,11 @@
+Внутр двор 128          | https://vs3.newbwc.ru/osvobozhdeniya.128.vn.dvor-badd9d0ea2/index.m3u8?token=${CAMERA_01_TOKEN}#video=copy
+Двор 128                | https://vs6.newbwc.ru/osvobozhdeniya.128.dvor-cb8264deb5/index.m3u8?token=${CAMERA_02_TOKEN}#video=copy
+Детская площадка 126    | https://vs6.newbwc.ru/osvobozhdeniya.126.detskaya.ploshadka-61c1a6ca45/index.m3u8?token=${CAMERA_03_TOKEN}#video=copy
+Торец 126               | https://vs6.newbwc.ru/osvobozhdeniya.126.torec-4b8720e1a6/index.m3u8?token=${CAMERA_04_TOKEN}#video=copy
+Спорт площадка 126      | https://vs2.newbwc.ru/osvobozhdeniya.126.sport.ploshadka-f97d1fbce7/index.m3u8?token=${CAMERA_05_TOKEN}#video=copy
+Крыльцо 126             | https://vs3.newbwc.ru/osvobozhdeniya.126.krylco-d5b65fa148/index.m3u8?token=${CAMERA_06_TOKEN}#video=copy
+Парковка 128 - 2        | https://vs3.newbwc.ru/osvobozhdeniya.128.parkovka-be228782f0/index.m3u8?token=${CAMERA_07_TOKEN}#video=copy
+Парковка 130            | https://vs2.newbwc.ru/osvobozhdeniya.130.parkovka.2-338fad0443/index.m3u8?token=${CAMERA_08_TOKEN}#video=copy
+Парковка 130 - 2        | https://vs6.newbwc.ru/osvobozhdeniya.128.parkovka-9566f5570b/index.m3u8?token=${CAMERA_09_TOKEN}#video=copy
+Первый этаж 130         | https://vs4.newbwc.ru/osvobozhdeniya.130.1.etazh-2a08469b95/index.m3u8?token=${CAMERA_10_TOKEN}#video=copy
+Крыльцо 130             | https://vs3.newbwc.ru/osvobozhdeniya.130.krylco-93d31cec82/index.m3u8?token=${CAMERA_11_TOKEN}#video=copy
