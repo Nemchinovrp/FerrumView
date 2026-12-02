@@ -179,6 +179,7 @@ s://xyz.ru` через stdin curl;
 
 docker compose up -d --force-recreate
 
+Запуск с пересборкой контейнера: docker compose up -d --build --force-recreate
 
 ------------------
  как найти id камеры:
