@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { join } = require('node:path');
 
 const html = readFileSync(join(__dirname, '../static/index.html'), 'utf8');
-const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const startup = script.slice(script.indexOf('let playbackRequested = false;'),
   script.indexOf('instance.on(Hls.Events.ERROR'));
 

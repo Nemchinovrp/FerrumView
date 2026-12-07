@@ -1,6 +1,7 @@
 mod dsi;
 mod inspect;
 mod relay;
+mod weacom;
 
 use anyhow::{Context, Result};
 use axum::{Json, Router, extract::State, response::Html, routing::get};
@@ -31,6 +32,7 @@ async fn main() -> Result<()> {
             get(|| async { Html(include_str!("../static/index.html")) }),
         )
         .route("/api/config", get(config))
+        .route("/api/irkutsk", get(irkutsk))
         .route("/relay/{id}/{name}", get(relay::serve))
         .route("/relay/{id}/status", get(relay::status))
         .with_state(Config {
@@ -63,6 +65,25 @@ struct Camera {
 struct CameraConfig {
     stream_url: String,
     cameras: Vec<Camera>,
+}
+
+async fn irkutsk(State(config): State<Config>) -> impl axum::response::IntoResponse {
+    // Keep WEACOM's page breaks and camera order. Only playlist requests start a relay.
+    let mut pages = Vec::new();
+    for page in include_str!("irkutsk-cameras.tsv").trim_end().split("\n\n") {
+        let mut cameras = Vec::new();
+        for (camera_id, name) in page.lines().filter_map(|line| line.split_once('\t')) {
+            cameras.push(Camera {
+                name: name.into(),
+                url: config.relays.weacom_url(camera_id).await,
+            });
+        }
+        pages.push(cameras);
+    }
+    (
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(pages),
+    )
 }
 
 fn parse_cameras(contents: &str) -> Result<Vec<Camera>> {
