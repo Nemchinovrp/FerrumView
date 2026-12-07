@@ -68,19 +68,21 @@ struct CameraConfig {
 }
 
 async fn irkutsk(State(config): State<Config>) -> impl axum::response::IntoResponse {
-    let mut cameras = Vec::new();
-    for (camera_id, name) in [
-        ("argunova13", "г.Иркутск, ул.Сергеева, ул.Аргунова"),
-        ("bezbokova01", "г.Иркутск, ул.Безбокова, вид на плотину ГЭС"),
-    ] {
-        cameras.push(Camera {
-            name: name.into(),
-            url: config.relays.weacom_url(camera_id).await,
-        });
+    // Keep WEACOM's page breaks and camera order. Only playlist requests start a relay.
+    let mut pages = Vec::new();
+    for page in include_str!("irkutsk-cameras.tsv").trim_end().split("\n\n") {
+        let mut cameras = Vec::new();
+        for (camera_id, name) in page.lines().filter_map(|line| line.split_once('\t')) {
+            cameras.push(Camera {
+                name: name.into(),
+                url: config.relays.weacom_url(camera_id).await,
+            });
+        }
+        pages.push(cameras);
     }
     (
         [(axum::http::header::CACHE_CONTROL, "no-store")],
-        Json(cameras),
+        Json(pages),
     )
 }
 

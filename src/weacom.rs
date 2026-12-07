@@ -24,10 +24,10 @@ pub async fn fresh_url(camera_id: &str) -> Result<String> {
         .context("Не удалось запустить curl для WEACOM")?;
     ensure!(output.status.success(), "Страница камеры WEACOM недоступна");
     let html = String::from_utf8_lossy(&output.stdout);
-    player_url(&html)
+    player_url(&html, camera_id)
 }
 
-fn player_url(html: &str) -> Result<String> {
+fn player_url(html: &str, camera_id: &str) -> Result<String> {
     let source = html
         .split_once("window.__camPlayer = new Playerjs({")
         .and_then(|(_, script)| script.split_once("</script>"))
@@ -43,17 +43,27 @@ fn player_url(html: &str) -> Result<String> {
         .parse()
         .map_err(|_| anyhow::anyhow!("Плеер WEACOM вернул некорректный адрес видео"))?;
     let host = uri.host().unwrap_or_default();
-    let is_video_host = host
+    let is_weacom_host = host
         .strip_prefix("cctv")
         .and_then(|host| host.strip_suffix(".weacom.ru"))
         .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()));
+    let authority = uri
+        .authority()
+        .map(|value| value.as_str())
+        .unwrap_or_default();
+    let is_weacom_stream =
+        is_weacom_host && authority == host && uri.path().ends_with("/video.m3u8");
+    let is_partner_stream = match camera_id {
+        "dzhambula" => {
+            authority == "vision.baikal-telecom.net" && uri.path().ends_with("/index.m3u8")
+        }
+        "camera01" | "camera02" | "camera03" => {
+            authority == "cctv1.dreamnet.su:8090" && uri.path().ends_with("/playlist.m3u8")
+        }
+        _ => false,
+    };
     ensure!(
-        uri.scheme_str() == Some("https")
-            && is_video_host
-            && uri
-                .authority()
-                .is_some_and(|authority| authority.as_str() == host)
-            && uri.path().ends_with("/video.m3u8"),
+        uri.scheme_str() == Some("https") && (is_weacom_stream || is_partner_stream),
         "Плеер WEACOM вернул неожиданный адрес видео"
     );
     Ok(url)
@@ -75,12 +85,31 @@ window.__camPlayer = new Playerjs({{
             )
         };
         assert_eq!(
-            player_url(&html("cctv4.weacom.ru")).unwrap(),
+            player_url(&html("cctv4.weacom.ru"), "argunova13").unwrap(),
             "https://cctv4.weacom.ru/camera/video.m3u8?token=sample"
         );
         for host in ["cctv4.weacom.ru.example.net", "user@cctv4.weacom.ru"] {
-            let error = player_url(&html(host)).unwrap_err();
+            let error = player_url(&html(host), "argunova13").unwrap_err();
             assert!(!error.to_string().contains("sample"));
+        }
+    }
+
+    #[test]
+    fn partner_sources_are_limited_to_their_catalog_entries() {
+        for (camera, url) in [
+            (
+                "dzhambula",
+                "https://vision.baikal-telecom.net/cam/index.m3u8",
+            ),
+            (
+                "camera01",
+                "https://cctv1.dreamnet.su:8090/cam/hls/playlist.m3u8",
+            ),
+        ] {
+            let html =
+                format!("window.__camPlayer = new Playerjs({{\nfile: {url:?},\n}});</script>");
+            assert_eq!(player_url(&html, camera).unwrap(), url);
+            assert!(player_url(&html, "argunova13").is_err());
         }
     }
 }
