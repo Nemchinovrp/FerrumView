@@ -35,6 +35,7 @@ struct Relay {
 enum Source {
     Url(String),
     Account(String),
+    Weacom(&'static str),
 }
 struct WorkerState {
     message: String,
@@ -96,6 +97,10 @@ impl Relays {
     }
     pub async fn account_url(&self, id: String) -> String {
         self.register(format!("account:{id}"), Source::Account(id))
+            .await
+    }
+    pub async fn weacom_url(&self, camera_id: &'static str) -> String {
+        self.register(format!("weacom:{camera_id}"), Source::Weacom(camera_id))
             .await
     }
     pub async fn local_url(&self, url: &str) -> String {
@@ -171,6 +176,7 @@ async fn worker(
                     let _permit = requests.acquire().await?;
                     crate::dsi::fresh_url(camera_id).await?
                 }
+                Source::Weacom(camera_id) => crate::weacom::fresh_url(camera_id).await?,
             };
             let mut child = input_command(&url, &root)
                 .args([
