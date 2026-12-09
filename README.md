@@ -187,3 +187,5 @@ docker compose up -d --force-recreate
 2. Введи в фильтр url.html.
 3. Нажми на нужную камеру.
 4. Выбери появившийся запрос и скопируй Headers → General → Request URL.
+
+Источник камер для Иркутска - https://weacom.ru/cams/1
