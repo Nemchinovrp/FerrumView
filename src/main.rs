@@ -1,11 +1,12 @@
 mod dsi;
 mod inspect;
 mod relay;
+mod vk;
 mod weacom;
 
 use anyhow::{Context, Result};
-use axum::{Json, Router, extract::State, response::Html, routing::get};
-use serde::Serialize;
+use axum::{Json, Router, extract::State, http::header, response::Html, routing::get};
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone)]
 struct Config {
@@ -33,6 +34,7 @@ async fn main() -> Result<()> {
         )
         .route("/api/config", get(config))
         .route("/api/irkutsk", get(irkutsk))
+        .route("/api/omsk", get(omsk))
         .route("/relay/{id}/{name}", get(relay::serve))
         .route("/relay/{id}/status", get(relay::status))
         .with_state(Config {
@@ -65,6 +67,57 @@ struct Camera {
 struct CameraConfig {
     stream_url: String,
     cameras: Vec<Camera>,
+}
+
+#[derive(Deserialize)]
+struct OmskSource {
+    name: String,
+    embed: String,
+    #[serde(flatten)]
+    source: OmskProvider,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OmskProvider {
+    Vk(String),
+    Ivideon(String),
+}
+
+#[derive(Serialize)]
+struct OmskCamera {
+    #[serde(flatten)]
+    camera: Camera,
+    embed: String,
+}
+
+async fn omsk(State(config): State<Config>) -> impl axum::response::IntoResponse {
+    let catalog: Vec<OmskSource> = serde_json::from_str(include_str!("omsk-cameras.json"))
+        .expect("valid built-in Omsk camera catalog");
+    let mut cameras = Vec::with_capacity(catalog.len());
+    for OmskSource {
+        name,
+        embed,
+        source,
+    } in catalog
+    {
+        let url = match source {
+            OmskProvider::Vk(video) => config.relays.vk_url(video).await,
+            OmskProvider::Ivideon(camera) => {
+                config
+                    .relays
+                    .buffered_url(&format!(
+                        "https://openapi-alpha.ivideon.com/cameras/{camera}/live_stream?op=GET&access_token=public&q=2&video_codecs=h264&format=hls"
+                    ))
+                    .await
+            }
+        };
+        cameras.push(OmskCamera {
+            camera: Camera { name, url },
+            embed,
+        });
+    }
+    ([(header::CACHE_CONTROL, "no-store")], Json(cameras))
 }
 
 async fn irkutsk(State(config): State<Config>) -> impl axum::response::IntoResponse {
