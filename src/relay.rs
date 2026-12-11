@@ -35,6 +35,7 @@ struct Relay {
 enum Source {
     Url(String),
     Account(String),
+    Vk(String),
     Weacom(&'static str),
 }
 struct WorkerState {
@@ -101,6 +102,10 @@ impl Relays {
     }
     pub async fn weacom_url(&self, camera_id: &'static str) -> String {
         self.register(format!("weacom:{camera_id}"), Source::Weacom(camera_id))
+            .await
+    }
+    pub async fn vk_url(&self, video: String) -> String {
+        self.register(format!("vk:{video}"), Source::Vk(video))
             .await
     }
     pub async fn local_url(&self, url: &str) -> String {
@@ -176,9 +181,19 @@ async fn worker(
                     let _permit = requests.acquire().await?;
                     crate::dsi::fresh_url(camera_id).await?
                 }
+                Source::Vk(video) => {
+                    let _permit = requests.acquire().await?;
+                    crate::vk::fresh_url(video).await?
+                }
                 Source::Weacom(camera_id) => crate::weacom::fresh_url(camera_id).await?,
             };
-            let mut child = input_command(&url, &root)
+            let mut input = input_command(&url, &root);
+            if matches!(source, Source::Vk(_)) {
+                input.args(["-user_agent", crate::vk::USER_AGENT]);
+            }
+            let mut child = input
+                .arg("-i")
+                .arg(&url)
                 .args([
                     "-map",
                     "0:v:0",
@@ -269,7 +284,6 @@ fn input_command(url: &str, root: &std::path::Path) -> Command {
         command.env("OPENSSL_CONF", root.join("openssl.cnf"))
             .args(["-user_agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36", "-headers", "Origin: https://video.dsi.ru\r\nReferer: https://video.dsi.ru/\r\n"]);
     }
-    command.arg("-i").arg(url);
     command
 }
 

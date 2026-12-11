@@ -28,6 +28,8 @@
     button:hover { background: #c4f4e1; }
     .camera-views { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
     .camera-views button[aria-pressed="false"], .camera-views button[aria-current="false"] { background: #29374b; color: inherit; }
+    .camera-embed { display: grid; place-items: center; aspect-ratio: 16 / 9; background: #05080d; }
+    .camera-embed iframe { display: block; width: 100%; height: 100%; border: 0; }
     [hidden] { display: none !important; }
     :focus-visible { outline: 3px solid #a6e5cb; outline-offset: 3px; }
     @media (max-width: 1000px) { .camera-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -41,6 +43,7 @@
   <nav class="camera-views" aria-label="Разделы камер">
     <button id="all-tab" type="button" aria-controls="all-cameras" aria-pressed="true">Все камеры</button>
     <button id="irkutsk-tab" type="button" aria-controls="irkutsk" aria-pressed="false">Иркутск</button>
+    <button id="omsk-tab" type="button" aria-controls="omsk" aria-pressed="false">Омск</button>
   </nav>
   <section id="all-cameras" aria-label="Все камеры">
     <p id="list-status" class="hint" role="status">Загрузка камер…</p>
@@ -56,6 +59,10 @@
     <p id="irkutsk-status" class="hint" role="status" hidden></p>
     <nav id="irkutsk-pages" class="camera-views" aria-label="Страницы камер Иркутска" hidden></nav>
     <div id="irkutsk-cameras" class="camera-grid"></div>
+  </section>
+  <section id="omsk" aria-label="Омск" hidden>
+    <p id="omsk-status" class="hint" role="status" hidden></p>
+    <div id="omsk-cameras" class="camera-grid"></div>
   </section>
 </main>
 <script>
@@ -109,6 +116,36 @@
     });
     footer.append(status, start, fullscreen, reconnect);
     card.append(title, video, footer);
+    if (camera.embed) {
+      const source = document.createElement('button');
+      source.type = 'button';
+      source.textContent = 'Плеер источника';
+      const embedded = document.createElement('div');
+      embedded.className = 'camera-embed';
+      source.addEventListener('click', () => {
+        if (video.hidden) {
+          embedded.replaceChildren();
+          embedded.remove();
+          video.hidden = false;
+          status.hidden = reconnect.hidden = false;
+          fullscreen.hidden = !card.requestFullscreen;
+          source.textContent = 'Плеер источника';
+          connect();
+          return;
+        }
+        stop();
+        video.hidden = status.hidden = fullscreen.hidden = reconnect.hidden = start.hidden = true;
+        const iframe = document.createElement('iframe');
+        iframe.title = camera.name;
+        iframe.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+        iframe.allowFullscreen = true;
+        iframe.src = camera.embed;
+        embedded.append(iframe);
+        video.after(embedded);
+        source.textContent = 'Вернуться к прямому потоку';
+      });
+      footer.append(source);
+    }
     container.append(card);
     if (container === grid) document.getElementById('camera-count').textContent = `(${grid.children.length})`;
 
@@ -169,6 +206,7 @@
       video.load();
     }
     function connect() {
+      if (video.hidden) return;
       stop();
       started = true;
       reconnect.textContent = 'Переподключить';
@@ -309,55 +347,52 @@
 
   const allTab = document.getElementById('all-tab');
   const irkutskTab = document.getElementById('irkutsk-tab');
+  const omskTab = document.getElementById('omsk-tab');
+  const allCameras = document.getElementById('all-cameras');
   const irkutsk = document.getElementById('irkutsk');
+  const omsk = document.getElementById('omsk');
   const irkutskStatus = document.getElementById('irkutsk-status');
   const irkutskPages = document.getElementById('irkutsk-pages');
   const irkutskGrid = document.getElementById('irkutsk-cameras');
-  const irkutskPlayers = new Map();
+  const cityPlayers = new Map();
   let irkutskCatalog;
   let irkutskPage = 0;
   let irkutskLoading = false;
   const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
     for (const entry of entries) {
-      if (!entry.isIntersecting || irkutsk.hidden) continue;
-      const player = irkutskPlayers.get(entry.target);
+      if (!entry.isIntersecting) continue;
+      const player = cityPlayers.get(entry.target);
       if (player && !player.started) player.connect();
       observer.unobserve(entry.target);
     }
   }, { threshold: 0.15 }) : null;
 
-  function clearIrkutskPage() {
+  function addCityCamera(camera, container) {
+    const player = addCamera(camera, container, !observer);
+    cityPlayers.set(player.card, player);
+    observer?.observe(player.card);
+  }
+
+  function clearCityPage(container) {
     observer?.disconnect();
-    irkutskPlayers.forEach(player => player.dispose());
-    irkutskPlayers.clear();
-    irkutskGrid.replaceChildren();
+    cityPlayers.forEach(player => player.dispose());
+    cityPlayers.clear();
+    container.replaceChildren();
   }
 
   function renderIrkutskPage(index) {
     if (irkutsk.hidden || !irkutskCatalog?.[index]) return;
-    clearIrkutskPage();
+    clearCityPage(irkutskGrid);
     irkutskPage = index;
     Array.from(irkutskPages.children).forEach((button, i) => {
       button.setAttribute('aria-current', i === index ? 'page' : 'false');
     });
     for (const camera of irkutskCatalog[index]) {
-      const player = addCamera(camera, irkutskGrid, false);
-      irkutskPlayers.set(player.card, player);
-      observer?.observe(player.card);
+      addCityCamera(camera, irkutskGrid);
     }
   }
 
-  async function showIrkutsk(show) {
-    if (show === !irkutsk.hidden) return;
-    irkutsk.hidden = !show;
-    document.getElementById('all-cameras').hidden = show;
-    document.getElementById('all-count').hidden = show;
-    allTab.setAttribute('aria-pressed', String(!show));
-    irkutskTab.setAttribute('aria-pressed', String(show));
-    if (!show) {
-      clearIrkutskPage();
-      return;
-    }
+  async function loadIrkutsk() {
     if (irkutskCatalog) {
       renderIrkutskPage(irkutskPage);
       return;
@@ -389,8 +424,50 @@
       irkutskLoading = false;
     }
   }
-  allTab.addEventListener('click', () => showIrkutsk(false));
-  irkutskTab.addEventListener('click', () => showIrkutsk(true));
+  const omskGrid = document.getElementById('omsk-cameras');
+  const omskStatus = document.getElementById('omsk-status');
+  let omskCatalog;
+  let omskLoading = false;
+
+  async function loadOmsk() {
+    if (omskLoading || omskGrid.children.length) return;
+    if (!omskCatalog) {
+      omskLoading = true;
+      omskStatus.hidden = false;
+      omskStatus.textContent = 'Загрузка камер…';
+      try {
+        const response = await fetch('/api/omsk', { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        omskCatalog = await response.json();
+        omskStatus.hidden = true;
+      } catch {
+        omskStatus.textContent = 'Не удалось загрузить камеры. Откройте вкладку ещё раз.';
+        return;
+      } finally {
+        omskLoading = false;
+      }
+    }
+    if (!omsk.hidden) {
+      for (const camera of omskCatalog) addCityCamera(camera, omskGrid);
+    }
+  }
+
+  const views = [[allTab, allCameras], [irkutskTab, irkutsk], [omskTab, omsk]];
+  function showView(panel) {
+    if (!panel.hidden) return;
+    if (!irkutsk.hidden) clearCityPage(irkutskGrid);
+    if (!omsk.hidden) clearCityPage(omskGrid);
+    for (const [tab, view] of views) {
+      view.hidden = view !== panel;
+      tab.setAttribute('aria-pressed', String(view === panel));
+    }
+    document.getElementById('all-count').hidden = panel !== allCameras;
+    if (panel === irkutsk) loadIrkutsk();
+    if (panel === omsk) loadOmsk();
+  }
+  for (const [tab, panel] of views) {
+    tab.addEventListener('click', () => showView(panel));
+  }
 
   document.getElementById('form').addEventListener('submit', event => {
     event.preventDefault();
@@ -419,12 +496,12 @@
     .catch(error => { listStatus.textContent = `Не удалось загрузить камеры: ${error.message}. Исправьте файл и обновите страницу.`; });
   window.addEventListener('pagehide', () => {
     players.forEach(player => player.stop());
-    irkutskPlayers.forEach(player => player.stop());
+    cityPlayers.forEach(player => player.stop());
   });
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     players.forEach(player => player.connect());
-    if (!irkutsk.hidden) irkutskPlayers.forEach(player => {
+    cityPlayers.forEach(player => {
       if (player.started) player.connect();
     });
   });
