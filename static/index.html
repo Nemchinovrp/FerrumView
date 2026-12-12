@@ -70,6 +70,17 @@
   const listStatus = document.getElementById('list-status');
   const input = document.getElementById('url');
   const players = [];
+  const cameraObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const player = players.find(item => item.card === entry.target);
+      if (!player) continue;
+      if (entry.isIntersecting) {
+        if (!player.active) player.connect();
+      } else if (player.active) {
+        player.stop();
+      }
+    }
+  }, { threshold: 0.15 }) : null;
 
   function addCamera(camera, container = grid, autoConnect = true) {
     const card = document.createElement('section');
@@ -338,6 +349,7 @@
     return {
       card, stop, connect,
       get started() { return started; },
+      get active() { return active; },
       dispose() {
         stop();
         document.removeEventListener('visibilitychange', syncVisibleVideo);
@@ -494,17 +506,22 @@
       if (config.stream_url && !cameras.some(camera => camera.url === config.stream_url)) {
         cameras.unshift({ name: 'Камера из аргумента запуска', url: config.stream_url });
       }
-      cameras.forEach(camera => players.push(addCamera(camera)));
+      cameras.forEach(camera => {
+        const player = addCamera(camera, grid, !cameraObserver);
+        players.push(player);
+        cameraObserver?.observe(player.card);
+      });
       listStatus.textContent = cameras.length ? '' : 'Добавьте камеры в newbwccamers.txt: Название | URL';
     })
     .catch(error => { listStatus.textContent = `Не удалось загрузить камеры: ${error.message}. Исправьте файл и обновите страницу.`; });
   window.addEventListener('pagehide', () => {
+    cameraObserver?.disconnect();
     players.forEach(player => player.stop());
     cityPlayers.forEach(player => player.stop());
   });
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
-    players.forEach(player => player.connect());
+    players.forEach(player => cameraObserver ? cameraObserver.observe(player.card) : player.connect());
     cityPlayers.forEach(player => {
       if (player.started) player.connect();
     });
