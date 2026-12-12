@@ -32,3 +32,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ./features.properties
+        target: /app/features.properties
+        read_only: true
+        bind:
+          create_host_path: false
