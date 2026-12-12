@@ -486,6 +486,10 @@
   fetch('/api/config', { cache: 'no-store' })
     .then(async response => { if (!response.ok) throw new Error(await response.text()); return response.json(); })
     .then(config => {
+      irkutskTab.hidden = !config.features?.irkutsk;
+      irkutsk.hidden = !config.features?.irkutsk;
+      omskTab.hidden = !config.features?.omsk;
+      omsk.hidden = !config.features?.omsk;
       const cameras = [...config.cameras];
       if (config.stream_url && !cameras.some(camera => camera.url === config.stream_url)) {
         cameras.unshift({ name: 'Камера из аргумента запуска', url: config.stream_url });

@@ -67,6 +67,30 @@ struct Camera {
 struct CameraConfig {
     stream_url: String,
     cameras: Vec<Camera>,
+    features: Features,
+}
+
+#[derive(Serialize)]
+struct Features {
+    irkutsk: bool,
+    omsk: bool,
+}
+
+async fn feature_enabled(name: &str) -> bool {
+    let Ok(contents) = tokio::fs::read_to_string("features.properties").await else {
+        return false;
+    };
+    contents
+        .lines()
+        .find_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            let (key, value) = line.split_once('=')?;
+            (key.trim() == name).then(|| value.trim().eq_ignore_ascii_case("true"))
+        })
+        .unwrap_or(false)
 }
 
 #[derive(Deserialize)]
@@ -279,6 +303,10 @@ async fn config(
             Json(CameraConfig {
                 stream_url,
                 cameras,
+                features: Features {
+                    irkutsk: feature_enabled("features.irkutsk").await,
+                    omsk: feature_enabled("features.omsk").await,
+                },
             }),
         ))
     }
